@@ -12,6 +12,34 @@ the tag being released and uses it as the GitHub release body via
 here **before** tagging a release, or the release job will fail its
 changelog-guard step.
 
+## [1.0.26] - 2026-12-11
+
+- feat(gemini): update the Google Gemini default model from the retired
+  `gemini-3-pro-preview` to `gemini-4-hydrogen`, add Gemini 4 / 3.x model
+  suggestions (`<datalist>`) in Settings, strip leading `models/` prefixes,
+  set the Gemini preset default `apiMaxTokens` to `8192` to accommodate
+  thinking tokens, and auto-migrate saved `gemini-3-pro-preview` configs on load
+- fix(gemini): drop the hardcoded `temperature: 0` from `buildGeminiBody` so
+  Gemini 3/4 reasoning models keep their default sampling behavior
+- fix(gemini): ignore `thought: true` summary parts in Gemini responses and SSE
+  deltas, and surface `promptFeedback.blockReason` (ignoring
+  `BLOCK_REASON_UNSPECIFIED`) or abnormal `finishReason` (`MAX_TOKENS`,
+  `SAFETY`, etc.) when no output text is returned
+- feat(gemini): add Google Gemini SSE streaming (`:streamGenerateContent?alt=sse`)
+  with query/fragment-safe endpoint rewriting, `400`/`422` structured-output
+  fallback, automatic fallback to `:generateContent` for proxies that do not
+  implement `:streamGenerateContent`, in-stream `ProviderApiError` status/body
+  preservation, and late-progress suppression after cancel or timeout
+- fix(errors): improve Gemini error classification (`401`/`403`/`429`/`404`
+  with word boundaries, `API_KEY_INVALID`, `PERMISSION_DENIED`,
+  `UNAUTHENTICATED`, `RESOURCE_EXHAUSTED`, quota exhaustion, `NOT_FOUND`) and
+  add a Copy details button to auth error notices
+- fix(settings): stop auto-expanding Advanced connection when `apiAuthType` or
+  `apiMaxTokens` matches the active preset default, and update streaming
+  descriptions across all seven locales and both READMEs
+- chore(deps): run non-breaking `npm audit fix` on devDependencies to clear all
+  high and critical advisories
+
 ## [1.0.25] - 2026-08-01
 
 - ci: guard the release workflow so a pushed tag must match `manifest.json`'s
