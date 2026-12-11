@@ -73,6 +73,91 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
     assert.strictEqual(providerParsers.textFromGoogleGenerativeAiResponse({ candidates: [] }), '');
     assert.strictEqual(providerParsers.textFromGoogleGenerativeAiResponse({ candidates: [{ content: {} }] }), '');
 
+    // Gemini thinking parts (thought: true) are filtered out; googleGenerativeAiPartsText preserves whitespace
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiPartsText({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: 'internal reasoning...', thought: true },
+                { text: '  hello ' },
+                { text: 'world ', thought: false },
+              ],
+            },
+          },
+        ],
+      }),
+      '  hello world ',
+      'googleGenerativeAiPartsText excludes thought parts and preserves delta whitespace',
+    );
+    assert.strictEqual(
+      providerParsers.textFromGoogleGenerativeAiResponse({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: 'internal reasoning...', thought: true }, { text: `  ${cardsJson}\n` }],
+            },
+          },
+        ],
+      }),
+      cardsJson,
+      'textFromGoogleGenerativeAiResponse excludes thought parts and trims',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiPartsText({
+        candidates: [{ content: { parts: [{ text: 'only thinking', thought: true }] } }],
+      }),
+      '',
+      'thought-only response yields empty string',
+    );
+
+    // googleGenerativeAiFailureReason covers prompt blocks, MAX_TOKENS, non-STOP finishReason, and normal STOP
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({ promptFeedback: { blockReason: 'SAFETY' } }),
+      'prompt blocked (SAFETY)',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({
+        promptFeedback: { blockReason: 'PROHIBITED_CONTENT', blockReasonMessage: 'Policy restriction' },
+      }),
+      'prompt blocked (PROHIBITED_CONTENT: Policy restriction)',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({ candidates: [{ finishReason: 'MAX_TOKENS' }] }),
+      'output hit MAX_TOKENS (try increasing Max tokens — Gemini thinking models count thought tokens toward maxOutputTokens)',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({ candidates: [{ finishReason: 'SAFETY' }] }),
+      'stopped with finishReason=SAFETY',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({ candidates: [{ finishReason: 'STOP' }] }),
+      null,
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({ candidates: [{ finishReason: 'FINISH_REASON_UNSPECIFIED' }] }),
+      null,
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({
+        promptFeedback: { blockReason: 'BLOCK_REASON_UNSPECIFIED' },
+        candidates: [{ finishReason: 'MAX_TOKENS' }],
+      }),
+      'output hit MAX_TOKENS (try increasing Max tokens — Gemini thinking models count thought tokens toward maxOutputTokens)',
+      'BLOCK_REASON_UNSPECIFIED is ignored and underlying MAX_TOKENS is surfaced',
+    );
+    assert.strictEqual(
+      providerParsers.googleGenerativeAiFailureReason({
+        promptFeedback: { blockReason: 'BLOCK_REASON_UNSPECIFIED' },
+        candidates: [{ finishReason: 'STOP' }],
+      }),
+      null,
+      'BLOCK_REASON_UNSPECIFIED with STOP returns null',
+    );
+    assert.strictEqual(providerParsers.googleGenerativeAiFailureReason({}), null);
+    assert.strictEqual(providerParsers.googleGenerativeAiFailureReason({ candidates: [] }), null);
+
     assert.strictEqual(providerParsers.textFromOpenAiResponsesResponse({ output_text: 'direct' }), 'direct');
     assert.strictEqual(
       providerParsers.textFromOpenAiResponsesResponse({

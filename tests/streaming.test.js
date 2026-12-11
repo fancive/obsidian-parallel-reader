@@ -14,8 +14,18 @@ assert.strictEqual(
 );
 assert.strictEqual(
   t.supportsStreaming({ ...baseSettings, streaming: true, apiFormat: 'google-generative-ai', apiProvider: 'google' }),
+  true,
+  'Gemini supports streaming',
+);
+assert.strictEqual(
+  t.supportsStreaming({
+    ...baseSettings,
+    streaming: true,
+    apiFormat: 'openai-responses',
+    apiProvider: 'openai-responses',
+  }),
   false,
-  'Gemini does not support streaming',
+  'OpenAI Responses does not support streaming',
 );
 assert.strictEqual(
   t.supportsStreaming({ ...baseSettings, streaming: false, apiFormat: 'openai-chat' }),
@@ -40,7 +50,17 @@ assert.strictEqual(
 );
 assert.strictEqual(anthropicExtract({ type: 'message_start' }), '', 'non-delta event returns empty');
 
-assert.strictEqual(t.deltaExtractorForFormat('google-generative-ai'), null, 'no extractor for gemini');
+const geminiExtract = t.deltaExtractorForFormat('google-generative-ai');
+assert.ok(geminiExtract, 'gemini extractor exists');
+assert.strictEqual(
+  geminiExtract({
+    candidates: [{ content: { parts: [{ text: 'thought', thought: true }, { text: ' hello ' }] } }],
+  }),
+  ' hello ',
+  'extracts Gemini delta without thought parts and preserves whitespace',
+);
+assert.strictEqual(geminiExtract({}), '', 'missing candidates returns empty');
+assert.strictEqual(t.deltaExtractorForFormat('openai-responses'), null, 'no extractor for openai-responses');
 
 // ── parseSseBuffer ──
 
@@ -60,6 +80,12 @@ const anthSse = t.parseSseBuffer(
   anthropicExtract,
 );
 assert.deepStrictEqual(anthSse.deltas, ['token'], 'Anthropic SSE extracts text delta');
+
+const geminiSse = t.parseSseBuffer(
+  'data: {"candidates":[{"content":{"parts":[{"text":"plan","thought":true}]}}]}\n\ndata: {"candidates":[{"content":{"parts":[{"text":"{\\"cards\\": "}]}}]}\n\ndata: {"candidates":[{"content":{"parts":[{"text":"[]}"}]},"finishReason":"STOP"}]}\n\n',
+  geminiExtract,
+);
+assert.deepStrictEqual(geminiSse.deltas, ['{"cards": ', '[]}'], 'Gemini SSE extracts non-thought deltas');
 
 const ssePartial = t.parseSseBuffer('data: {"choices":[{"delta":{"content":"ok"}}]}', openaiExtract);
 assert.deepStrictEqual(ssePartial.deltas, [], 'incomplete line yields no deltas');

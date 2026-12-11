@@ -73,8 +73,11 @@ export interface ApiProviderPreset {
   authType: string;
   envVar: string;
   model: string;
+  models?: string[];
+  retiredModels?: string[];
   tokenLimitField?: string;
   modelPrefix?: string;
+  maxTokens?: number;
 }
 
 export interface ApiFormat {

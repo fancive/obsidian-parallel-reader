@@ -47,8 +47,10 @@ export {
   buildGeminiBody,
   buildOpenAiChatBody,
   buildOpenAiResponsesBody,
+  geminiEndpointUrl,
   parseApiHeaders,
   summarizeViaApi,
+  summarizeViaApiStreaming,
   supportsStreaming,
   tokenLimitFieldForOpenAiChat,
 } from './providers';
@@ -67,7 +69,7 @@ export {
   normalizeStreamingTimeoutMs,
   pruneCacheEntries,
 } from './settings';
-export { ParallelReaderSettingTab } from './settings-tab';
+export { ParallelReaderSettingTab, shouldOpenAdvancedConnection } from './settings-tab';
 export { deltaExtractorForFormat, parseSseBuffer, streamErrorMessage } from './streaming';
 export { addIconButton, addTextButton, copyToClipboard } from './ui-helpers';
 export { folderPathsForTarget } from './vault';

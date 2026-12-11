@@ -234,20 +234,33 @@ export function classifyGenerationError(error: unknown): ErrorKind {
     }
   }
 
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') {
+    if (status === 401 || status === 403) return 'auth';
+    if (status === 429) return 'rate-limit';
+  }
+
   const message = String(errObj?.message || error);
-  if (/api key|unauthorized|401|403|认证|权限/i.test(message)) return 'auth';
-  if (/timeout|超时|timed out/i.test(message)) return 'timeout';
-  if (/429|rate limit|too many requests/i.test(message)) return 'rate-limit';
+  const body = typeof (error as { body?: unknown } | null)?.body === 'string' ? (error as { body: string }).body : '';
+  const text = body ? `${message}\n${body}` : message;
+
+  if (/api key|api_key_invalid|unauthorized|unauthenticated|permission_denied|\b401\b|\b403\b|认证|权限/i.test(text))
+    return 'auth';
+  if (/timeout|超时|timed out/i.test(text)) return 'timeout';
+  if (/\b429\b|rate limit|too many requests|resource_exhausted|quota exceeded|exceeded.*quota/i.test(text))
+    return 'rate-limit';
   if (
     /ECONNREFUSED|ENOTFOUND|ENETUNREACH|EAI_AGAIN|ECONNRESET|EHOSTUNREACH|Failed to fetch|NetworkError|net::ERR_|fetch failed/i.test(
-      message,
+      text,
     )
   )
     return 'network';
-  if (
-    /非 JSON|非预期输出|没有返回结果|non-JSON|unexpected output|no result|json_schema|schema|structured/i.test(message)
-  )
+  if (/非 JSON|非预期输出|没有返回结果|non-JSON|unexpected output|no result|json_schema|schema|structured/i.test(text))
     return 'schema';
-  if (/model 未设置|base url|配置|config/i.test(message)) return 'config';
+  if (
+    status === 404 ||
+    /model 未设置|model is not set|\b404\b|not_found|model.*not found|base url|配置|config/i.test(text)
+  )
+    return 'config';
   return 'unknown';
 }

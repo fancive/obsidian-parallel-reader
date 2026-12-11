@@ -1,7 +1,12 @@
 const { assert, t } = require('./test-setup');
 
-const { GenerationJobAlreadyRunningError, GenerationJobCancelledError, GenerationJobManager, classifyGenerationError } =
-  t;
+const {
+  GenerationJobAlreadyRunningError,
+  GenerationJobCancelledError,
+  GenerationJobManager,
+  ProviderApiError,
+  classifyGenerationError,
+} = t;
 
 async function testSingleFlightAndCleanup() {
   const manager = new GenerationJobManager();
@@ -220,8 +225,16 @@ async function testCancelSignalsRunnerAndCleansUp() {
 
 function testErrorClassification() {
   assert.strictEqual(classifyGenerationError(new Error('API key 未设置')), 'auth');
+  assert.strictEqual(classifyGenerationError(new Error('API_KEY_INVALID')), 'auth');
+  assert.strictEqual(classifyGenerationError(new Error('PERMISSION_DENIED: key restricted')), 'auth');
+  assert.strictEqual(classifyGenerationError(new Error('UNAUTHENTICATED')), 'auth');
+  assert.strictEqual(classifyGenerationError(new ProviderApiError('localized auth error', 401, 'bad key')), 'auth');
+  assert.strictEqual(classifyGenerationError(new ProviderApiError('localized forbidden', 403, 'denied')), 'auth');
   assert.strictEqual(classifyGenerationError(new Error('CLI 超时 (120000ms)')), 'timeout');
   assert.strictEqual(classifyGenerationError(new Error('OpenAI API 429: rate limit')), 'rate-limit');
+  assert.strictEqual(classifyGenerationError(new Error('RESOURCE_EXHAUSTED')), 'rate-limit');
+  assert.strictEqual(classifyGenerationError(new Error('Quota exceeded for quota metric')), 'rate-limit');
+  assert.strictEqual(classifyGenerationError(new ProviderApiError('localized throttle', 429, '')), 'rate-limit');
   assert.strictEqual(
     classifyGenerationError(new Error('request to https://api failed, reason: ECONNREFUSED')),
     'network',
@@ -229,7 +242,71 @@ function testErrorClassification() {
   assert.strictEqual(classifyGenerationError(new Error('Failed to fetch')), 'network');
   assert.strictEqual(classifyGenerationError(new Error('getaddrinfo ENOTFOUND api.openai.com')), 'network');
   assert.strictEqual(classifyGenerationError(new Error('LLM 返回非 JSON')), 'schema');
+  assert.strictEqual(
+    classifyGenerationError(new ProviderApiError('invalid json_schema payload', 404, 'schema')),
+    'schema',
+    'schema classification takes precedence over 404 config',
+  );
   assert.strictEqual(classifyGenerationError(new Error('Model 未设置')), 'config');
+  assert.strictEqual(classifyGenerationError(new Error('Model is not set')), 'config');
+  assert.strictEqual(classifyGenerationError(new Error('HTTP 404: NOT_FOUND')), 'config');
+  assert.strictEqual(
+    classifyGenerationError(new Error('models/gemini-3-pro-preview is not found for API version v1beta')),
+    'config',
+  );
+  assert.strictEqual(classifyGenerationError(new ProviderApiError('localized missing', 404, 'NOT_FOUND')), 'config');
+  assert.strictEqual(
+    classifyGenerationError(new ProviderApiError('localized missing', 404, 'NOT_FOUND tenant 14031')),
+    'config',
+    '404 error containing substring 403 inside 14031 must classify as config, not auth',
+  );
+  assert.strictEqual(
+    classifyGenerationError(new Error('request failed for id 14290')),
+    'unknown',
+    'substring 429 inside 14290 must not false-match rate-limit',
+  );
+  assert.strictEqual(
+    classifyGenerationError(new Error('You exceeded your current quota, please check your plan')),
+    'rate-limit',
+    'Google exceeded-quota phrasing classifies as rate-limit even without 429/RESOURCE_EXHAUSTED',
+  );
+  {
+    const geminiExtractor = t.deltaExtractorForFormat('google-generative-ai');
+    let sseRateLimitErr = null;
+    try {
+      t.parseSseBuffer(
+        'data: {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota, please check your plan"}}\n\n',
+        geminiExtractor,
+      );
+    } catch (e) {
+      sseRateLimitErr = e;
+    }
+    assert.ok(sseRateLimitErr instanceof ProviderApiError);
+    assert.strictEqual(classifyGenerationError(sseRateLimitErr), 'rate-limit');
+
+    let ssePermDeniedErr = null;
+    try {
+      t.parseSseBuffer(
+        'data: {"error":{"code":403,"status":"PERMISSION_DENIED","message":"The caller does not have permission"}}\n\n',
+        geminiExtractor,
+      );
+    } catch (e) {
+      ssePermDeniedErr = e;
+    }
+    assert.ok(ssePermDeniedErr instanceof ProviderApiError);
+    assert.strictEqual(classifyGenerationError(ssePermDeniedErr), 'auth');
+  }
+  assert.strictEqual(
+    classifyGenerationError(
+      new ProviderApiError(
+        `Google Gemini API returned HTTP 400: ${'x'.repeat(500)}`,
+        400,
+        `${'x'.repeat(600)} {"reason":"API_KEY_INVALID"}`,
+      ),
+    ),
+    'auth',
+    'ProviderApiError body beyond 500-char excerpt is inspected for API_KEY_INVALID',
+  );
   assert.strictEqual(classifyGenerationError(new Error('something else')), 'unknown');
 }
 

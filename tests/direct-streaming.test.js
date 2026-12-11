@@ -3,14 +3,17 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
 (async () => {
   try {
     const streaming = await requireSourceModule('src/streaming.ts');
+    const { ProviderApiError } = await requireSourceModule('src/provider-request.ts');
 
     const openAiExtractor = streaming.deltaExtractorForFormat('openai-chat');
     const anthropicExtractor = streaming.deltaExtractorForFormat('anthropic-messages');
+    const geminiExtractor = streaming.deltaExtractorForFormat('google-generative-ai');
 
     assert.ok(openAiExtractor);
     assert.ok(anthropicExtractor);
+    assert.ok(geminiExtractor);
     assert.strictEqual(streaming.deltaExtractorForFormat('unknown-format'), null);
-    assert.strictEqual(streaming.deltaExtractorForFormat('google-generative-ai'), null);
+    assert.strictEqual(streaming.deltaExtractorForFormat('openai-responses'), null);
 
     assert.strictEqual(openAiExtractor({ choices: [{ delta: { content: 'hello' } }] }), 'hello');
     assert.strictEqual(openAiExtractor({ choices: [{ delta: {} }] }), '');
@@ -19,6 +22,18 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
     assert.strictEqual(anthropicExtractor({ type: 'content_block_delta', delta: { text: 'world' } }), 'world');
     assert.strictEqual(anthropicExtractor({ type: 'content_block_start' }), '');
     assert.strictEqual(anthropicExtractor({}), '');
+
+    assert.strictEqual(
+      geminiExtractor({
+        candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: ' part ' }] } }],
+      }),
+      ' part ',
+    );
+    assert.strictEqual(
+      geminiExtractor({ candidates: [{ content: { parts: [{ text: 'only', thought: true }] } }] }),
+      '',
+    );
+    assert.strictEqual(geminiExtractor({}), '');
 
     // ── parseSseBuffer ──
     const single = streaming.parseSseBuffer('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n', openAiExtractor);
@@ -85,7 +100,16 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
     );
     assert.strictEqual(streaming.streamErrorMessage({ type: 'error' }), 'Provider returned a streaming error');
     assert.strictEqual(streaming.streamErrorMessage({ error: { message: 'Quota exceeded' } }), 'Quota exceeded');
-    // OpenAI-style error object without a message/type is NOT treated as an error
+    // Gemini error chunk carrying status (with or without message)
+    assert.strictEqual(
+      streaming.streamErrorMessage({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }),
+      'Quota exceeded',
+    );
+    assert.strictEqual(
+      streaming.streamErrorMessage({ error: { code: 429, status: 'RESOURCE_EXHAUSTED' } }),
+      'RESOURCE_EXHAUSTED',
+    );
+    // OpenAI-style error object without a message/type/status is NOT treated as an error
     // (avoids aborting a normal chunk that carries a stray empty/code-only `error`).
     assert.strictEqual(streaming.streamErrorMessage({ error: { code: 'insufficient_quota' } }), null);
     assert.strictEqual(streaming.streamErrorMessage({ error: {} }), null);
@@ -107,6 +131,47 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
       () => streaming.parseSseBuffer('data: {"error":{"message":"Rate limit reached"}}\n\n', openAiExtractor),
       /Rate limit reached/,
       'openai-compatible in-stream error must throw',
+    );
+    assert.throws(
+      () => streaming.parseSseBuffer('data: {"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}\n\n', geminiExtractor),
+      (err) => {
+        assert.ok(err instanceof ProviderApiError, 'in-stream error throws ProviderApiError');
+        assert.strictEqual(err.status, 429);
+        assert.match(err.message, /RESOURCE_EXHAUSTED/);
+        assert.ok(err.body.includes('"RESOURCE_EXHAUSTED"'));
+        return true;
+      },
+      'gemini in-stream status-only error must preserve ProviderApiError status and body',
+    );
+    assert.throws(
+      () =>
+        streaming.parseSseBuffer(
+          'data: {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota"}}\n\n',
+          geminiExtractor,
+        ),
+      (err) => {
+        assert.ok(err instanceof ProviderApiError, 'in-stream 429 with message throws ProviderApiError');
+        assert.strictEqual(err.status, 429);
+        assert.strictEqual(err.message, 'You exceeded your current quota');
+        assert.ok(err.body.includes('"RESOURCE_EXHAUSTED"'));
+        return true;
+      },
+      'gemini in-stream 429 with message preserves numeric status and raw JSON body',
+    );
+    assert.throws(
+      () =>
+        streaming.parseSseBuffer(
+          'data: {"error":{"code":403,"status":"PERMISSION_DENIED","message":"The caller does not have permission"}}\n\n',
+          geminiExtractor,
+        ),
+      (err) => {
+        assert.ok(err instanceof ProviderApiError, 'in-stream 403 with message throws ProviderApiError');
+        assert.strictEqual(err.status, 403);
+        assert.strictEqual(err.message, 'The caller does not have permission');
+        assert.ok(err.body.includes('"PERMISSION_DENIED"'));
+        return true;
+      },
+      'gemini in-stream 403 with message preserves numeric status and raw JSON body',
     );
     // Normal deltas through the same parse path still work.
     const okAfterError = streaming.parseSseBuffer(
@@ -177,27 +242,45 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
             httpError.signal,
             { streamingTimeoutMs: 1000 },
           ),
-        /HTTP 500|API returned HTTP 500/,
+        (err) => {
+          assert.ok(err instanceof ProviderApiError, 'streaming HTTP >= 400 throws ProviderApiError');
+          assert.strictEqual(err.status, 500);
+          assert.strictEqual(err.body, 'bad');
+          assert.match(err.message, /HTTP 500|API returned HTTP 500/);
+          return true;
+        },
       );
       assert.strictEqual(httpError.activeListeners(), 0, 'cleanup after HTTP error');
     }
 
     {
       const timeout = trackedSignal();
+      const lateProgress = [];
+      let resolveLateRequest;
       await assert.rejects(
         () =>
           streaming.streamingRequestUrl(
-            async () => new Promise(() => {}),
+            async () =>
+              new Promise((resolve) => {
+                resolveLateRequest = resolve;
+              }),
             'https://example.test',
             {},
             {},
             streaming.deltaExtractorForFormat('openai-chat'),
-            undefined,
+            (p) => lateProgress.push(p),
             timeout.signal,
             { streamingTimeoutMs: 1 },
           ),
         /Streaming timed out/,
       );
+      resolveLateRequest({
+        status: 200,
+        json: null,
+        text: 'data: {"choices":[{"delta":{"content":"too-late"}}]}\n\n',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.deepStrictEqual(lateProgress, [], 'late resolution after timeout must not emit onProgress');
       assert.strictEqual(timeout.activeListeners(), 0, 'cleanup after timeout');
     }
 
@@ -228,24 +311,33 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
 
     {
       const abortDuringRequest = trackedSignal();
+      const lateProgress = [];
+      let resolveAbortedRequest;
       await assert.rejects(
         () =>
           streaming.streamingRequestUrl(
             async () =>
               new Promise((resolve) => {
+                resolveAbortedRequest = resolve;
                 setTimeout(() => abortDuringRequest.controller.abort(), 1);
-                setTimeout(() => resolve({ status: 200, json: null, text: '' }), 20);
               }),
             'https://example.test',
             {},
             {},
             streaming.deltaExtractorForFormat('openai-chat'),
-            undefined,
+            (p) => lateProgress.push(p),
             abortDuringRequest.signal,
             { streamingTimeoutMs: 5000 },
           ),
         /abort/i,
       );
+      resolveAbortedRequest({
+        status: 200,
+        json: null,
+        text: 'data: {"choices":[{"delta":{"content":"after-abort"}}]}\n\n',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.deepStrictEqual(lateProgress, [], 'late resolution after abort must not emit onProgress');
       assert.strictEqual(abortDuringRequest.activeListeners(), 0, 'cleanup after mid-request abort');
     }
 

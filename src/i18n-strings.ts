@@ -197,7 +197,8 @@ export const STRINGS: Record<string, Record<string, string>> = {
     cachedNotesDesc: '缓存以源笔记 SHA1 + 生成配置指纹作为失效键，源笔记或模型配置修改后会显示 stale 提示',
     clearAllCacheButton: '清除所有缓存',
     settingStreamingName: '流式输出',
-    settingStreamingDesc: '启用后生成时实时显示 LLM 输出进度（仅 OpenAI Chat 和 Anthropic 格式支持）',
+    settingStreamingDesc:
+      '启用后通过 SSE 流式端点请求并支持超时与取消（支持 OpenAI Chat、Anthropic 和 Google Gemini 格式）',
     settingStreamingTimeoutName: '流式超时 (ms)',
     settingStreamingTimeoutDesc: '单次流式请求的超时时间；低于 1000ms 或非法值会恢复默认值',
     cmdBatchGenerate: '批量生成对照笔记（当前文件夹）',
@@ -419,7 +420,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
     clearAllCacheButton: 'Clear all caches',
     settingStreamingName: 'Streaming output',
     settingStreamingDesc:
-      'Show real-time LLM output progress during generation (OpenAI Chat and Anthropic formats only)',
+      'Use SSE streaming endpoints with timeout and cancellation support (OpenAI Chat, Anthropic, and Google Gemini formats)',
     settingStreamingTimeoutName: 'Streaming timeout (ms)',
     settingStreamingTimeoutDesc:
       'Timeout for one streaming request; invalid values or values below 1000ms use the default',
@@ -668,7 +669,8 @@ defineLocale('ja', {
   settingMaxCacheDesc:
     '上限を超えたノートキャッシュを最近使われていない順に削除します。キャッシュはプラグインの cache.json に保存されます。',
   cachedNotesDesc: 'キャッシュはソース SHA1 と生成設定フィンガープリントで無効化されます。',
-  settingStreamingDesc: '生成中に LLM の出力進捗をリアルタイム表示します（OpenAI Chat と Anthropic 形式のみ対応）',
+  settingStreamingDesc:
+    'タイムアウトとキャンセルに対応した SSE ストリーミングエンドポイントを使用します（OpenAI Chat、Anthropic、Google Gemini 形式に対応）',
   settingStreamingTimeoutDesc:
     '1 回のストリーミングリクエストのタイムアウト。無効な値や 1000ms 未満は既定値を使います。',
   batchSelectFolder: '一括処理するフォルダーパスを入力してください（空欄なら Vault ルート）',
@@ -894,7 +896,8 @@ defineLocale('ko', {
   settingMaxCacheDesc:
     '이 제한을 넘는 노트 캐시는 최근 사용 시간이 오래된 것부터 정리됩니다. 캐시는 플러그인 cache.json에 저장됩니다.',
   cachedNotesDesc: '캐시는 원본 SHA1과 생성 설정 지문으로 무효화됩니다.',
-  settingStreamingDesc: '생성 중 LLM 출력 진행 상황을 실시간으로 표시합니다(OpenAI Chat 및 Anthropic 형식만 지원).',
+  settingStreamingDesc:
+    '시간 제한 및 취소를 지원하는 SSE 스트리밍 엔드포인트를 사용합니다(OpenAI Chat, Anthropic, Google Gemini 형식 지원).',
   settingStreamingTimeoutDesc: '단일 스트리밍 요청의 시간 제한입니다. 잘못된 값이나 1000ms 미만은 기본값을 사용합니다.',
   batchSelectFolder: '일괄 처리할 폴더 경로를 입력하세요(비워 두면 Vault 루트)',
   batchCancelRequested: '일괄 생성 취소를 요청했습니다. 현재 노트가 끝난 뒤 중지됩니다.',
@@ -1127,7 +1130,7 @@ defineLocale('fr', {
     'Supprime les caches de notes les moins récemment utilisés au-delà de cette limite. Le cache est stocké dans le cache.json du plugin.',
   cachedNotesDesc: 'Le cache est invalidé par le SHA1 source et l’empreinte des paramètres de génération.',
   settingStreamingDesc:
-    'Affiche la progression de sortie LLM en temps réel pendant la génération (formats OpenAI Chat et Anthropic seulement).',
+    'Utilise les points de terminaison SSE en streaming avec prise en charge du délai d’expiration et de l’annulation (formats OpenAI Chat, Anthropic et Google Gemini).',
   settingStreamingTimeoutDesc:
     'Délai d’une requête streaming ; les valeurs invalides ou inférieures à 1000 ms utilisent la valeur par défaut.',
   batchSelectFolder: 'Saisissez le chemin du dossier à traiter par lot (vide pour la racine du Vault)',
@@ -1364,7 +1367,7 @@ defineLocale('de', {
     'Entfernt über diesem Limit am längsten nicht genutzte Notiz-Caches. Der Cache liegt in cache.json des Plugins.',
   cachedNotesDesc: 'Der Cache wird durch Quell-SHA1 und Fingerprint der Erzeugungseinstellungen ungültig.',
   settingStreamingDesc:
-    'Zeigt während der Erzeugung den LLM-Ausgabefortschritt in Echtzeit (nur OpenAI Chat- und Anthropic-Formate).',
+    'Verwendet SSE-Streaming-Endpunkte mit Unterstützung für Timeout und Abbruch (Formate OpenAI Chat, Anthropic und Google Gemini).',
   settingStreamingTimeoutDesc:
     'Timeout für eine Streaming-Anfrage; ungültige Werte oder Werte unter 1000 ms nutzen den Standard.',
   batchSelectFolder: 'Ordnerpfad für Stapelverarbeitung eingeben (leer für Vault-Wurzel)',
@@ -1597,7 +1600,7 @@ defineLocale('es', {
     'Elimina las cachés de notas menos usadas recientemente por encima de este límite. La caché se guarda en cache.json del plugin.',
   cachedNotesDesc: 'La caché se invalida por el SHA1 de la fuente y la huella de la configuración de generación.',
   settingStreamingDesc:
-    'Muestra el progreso de salida LLM en tiempo real durante la generación (solo formatos OpenAI Chat y Anthropic).',
+    'Usa endpoints SSE en streaming con soporte de tiempo de espera y cancelación (formatos OpenAI Chat, Anthropic y Google Gemini).',
   settingStreamingTimeoutDesc:
     'Tiempo de espera para una solicitud streaming; valores inválidos o menores de 1000 ms usan el predeterminado.',
   batchSelectFolder: 'Introduce la ruta de carpeta a procesar por lote (vacío para la raíz del Vault)',

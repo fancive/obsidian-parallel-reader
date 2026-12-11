@@ -1,7 +1,8 @@
 'use strict';
 
 import { translate } from './i18n';
-import type { RequestUrlFunction } from './provider-request';
+import { googleGenerativeAiPartsText } from './provider-parsers';
+import { ProviderApiError, type RequestUrlFunction } from './provider-request';
 import type { PluginSettings } from './types';
 
 /**
@@ -27,6 +28,14 @@ function anthropicDelta(json: Record<string, unknown>): string {
 }
 
 /**
+ * Extract delta text from a Google Gemini generateContent SSE chunk.
+ * Shape: { candidates: [{ content: { parts: [{ text: "...", thought?: boolean }] } }] }
+ */
+function googleGenerativeAiDelta(json: Record<string, unknown>): string {
+  return googleGenerativeAiPartsText(json);
+}
+
+/**
  * Detect a provider error delivered as an SSE payload inside an HTTP 200 stream.
  * These bypass the `response.status >= 400` guard, so without this they would be
  * extracted as empty deltas and later misreported as "non-JSON LLM output".
@@ -37,18 +46,19 @@ function anthropicDelta(json: Record<string, unknown>): string {
 export function streamErrorMessage(json: Record<string, unknown>): string | null {
   const messageFromError = (value: unknown): string | null => {
     if (!value || typeof value !== 'object') return null;
-    const err = value as { message?: unknown; type?: unknown };
+    const err = value as { message?: unknown; type?: unknown; status?: unknown };
     if (typeof err.message === 'string' && err.message) return err.message;
     if (typeof err.type === 'string' && err.type) return err.type;
+    if (typeof err.status === 'string' && err.status) return err.status;
     return null;
   };
   // Anthropic: an explicit error event is an error even if its details are sparse.
   if (json.type === 'error') {
     return messageFromError(json.error) ?? 'Provider returned a streaming error';
   }
-  // OpenAI-compatible: { error: { message, type, code } }. Only treat it as an error
-  // when it actually carries a message/type, so a stray empty `error: {}` (or a
-  // code-only object) in an otherwise-normal chunk does not abort the stream.
+  // OpenAI-compatible / Gemini: { error: { message, type, status, code } }. Only treat it
+  // as an error when it actually carries a message/type/status, so a stray empty `error: {}`
+  // (or a code-only object) in an otherwise-normal chunk does not abort the stream.
   return messageFromError(json.error);
 }
 
@@ -60,6 +70,8 @@ export function deltaExtractorForFormat(format: string): DeltaExtractor | null {
       return openAiChatDelta;
     case 'anthropic-messages':
       return anthropicDelta;
+    case 'google-generative-ai':
+      return googleGenerativeAiDelta;
     default:
       return null;
   }
@@ -96,7 +108,12 @@ export function parseSseBuffer(buffer: string, extractDelta: DeltaExtractor): { 
     // Provider errors arrive as a 200-status SSE payload — surface them instead of
     // swallowing them, so a transient overload/quota error is not misreported downstream.
     const errorMessage = streamErrorMessage(json);
-    if (errorMessage) throw new Error(errorMessage);
+    if (errorMessage) {
+      const errObj = json.error && typeof json.error === 'object' ? (json.error as { code?: unknown }) : null;
+      const code = errObj && typeof errObj.code === 'number' && Number.isInteger(errObj.code) ? errObj.code : 0;
+      const httpStatus = code >= 400 && code < 600 ? code : 0;
+      throw new ProviderApiError(errorMessage, httpStatus, JSON.stringify(json));
+    }
     const delta = extractDelta(json);
     if (delta) deltas.push(delta);
   }
@@ -136,12 +153,14 @@ async function doStreamingRequestUrl(
   }
 
   if (response.status >= 400) {
-    throw new Error(
+    throw new ProviderApiError(
       translate(settings || null, 'errorProviderApiStatus', {
         label: 'Streaming',
         status: response.status,
         excerpt: (response.text || '').slice(0, 500),
       }),
+      response.status,
+      response.text || '',
     );
   }
 
@@ -176,6 +195,7 @@ export async function streamingRequestUrl(
   settings?: PluginSettings | null,
 ): Promise<string> {
   const timeoutMs = settings?.streamingTimeoutMs ?? 120000;
+  let settled = false;
   let abortListener: (() => void) | null = null;
   let abortPromise: Promise<never> | null = null;
 
@@ -183,7 +203,10 @@ export async function streamingRequestUrl(
     if (signal.aborted) throw new Error('Streaming request aborted');
     abortPromise = (async () => {
       await new Promise<void>((resolve) => {
-        abortListener = resolve;
+        abortListener = () => {
+          settled = true;
+          resolve();
+        };
         signal.addEventListener('abort', abortListener, { once: true });
       });
       throw new Error('Streaming request aborted');
@@ -193,10 +216,20 @@ export async function streamingRequestUrl(
   let timeoutId: number | null = null;
   const timeoutPromise = (async () => {
     await new Promise<void>((resolve) => {
-      timeoutId = activeWindow.setTimeout(resolve, timeoutMs);
+      timeoutId = activeWindow.setTimeout(() => {
+        settled = true;
+        resolve();
+      }, timeoutMs);
     });
     throw new Error(`Streaming timed out after ${timeoutMs}ms`);
   })();
+
+  const safeOnProgress = onProgress
+    ? (progress: StreamProgress) => {
+        if (settled || signal?.aborted) return;
+        onProgress(progress);
+      }
+    : undefined;
 
   try {
     const requestPromise = doStreamingRequestUrl(
@@ -205,13 +238,14 @@ export async function streamingRequestUrl(
       headers,
       body,
       extractDelta,
-      onProgress,
+      safeOnProgress,
       settings,
     );
     return await Promise.race(
       abortPromise ? [requestPromise, timeoutPromise, abortPromise] : [requestPromise, timeoutPromise],
     );
   } finally {
+    settled = true;
     if (timeoutId !== null) activeWindow.clearTimeout(timeoutId);
     if (signal && abortListener) signal.removeEventListener('abort', abortListener);
   }

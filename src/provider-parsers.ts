@@ -74,13 +74,51 @@ export function textFromOpenAiChatResponse(json: Record<string, unknown>): strin
   return textFromProviderContent(message?.content ?? choice.text ?? '').trim();
 }
 
-export function textFromGoogleGenerativeAiResponse(json: Record<string, unknown>): string {
+function isGeminiThoughtPart(part: unknown): boolean {
+  return !!part && typeof part === 'object' && (part as Record<string, unknown>).thought === true;
+}
+
+export function googleGenerativeAiPartsText(json: Record<string, unknown>): string {
   const candidates = Array.isArray(json.candidates) ? (json.candidates as Array<Record<string, unknown>>) : [];
   const candidate = candidates[0] || {};
   const contentObj = candidate.content as Record<string, unknown> | undefined;
   const parts = Array.isArray(contentObj?.parts) ? (contentObj.parts as Array<unknown>) : [];
   return parts
+    .filter((p) => !isGeminiThoughtPart(p))
     .map((p) => textFromProviderContent(p))
-    .join('')
-    .trim();
+    .join('');
+}
+
+export function textFromGoogleGenerativeAiResponse(json: Record<string, unknown>): string {
+  return googleGenerativeAiPartsText(json).trim();
+}
+
+export function googleGenerativeAiFailureReason(json: Record<string, unknown>): string | null {
+  const promptFeedback =
+    json.promptFeedback && typeof json.promptFeedback === 'object'
+      ? (json.promptFeedback as Record<string, unknown>)
+      : null;
+  const blockReason = typeof promptFeedback?.blockReason === 'string' ? promptFeedback.blockReason.trim() : '';
+  if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED') {
+    const msg =
+      typeof promptFeedback?.blockReasonMessage === 'string' && promptFeedback.blockReasonMessage.trim()
+        ? `: ${promptFeedback.blockReasonMessage.trim()}`
+        : '';
+    return `prompt blocked (${blockReason}${msg})`;
+  }
+
+  const candidates = Array.isArray(json.candidates) ? (json.candidates as Array<Record<string, unknown>>) : [];
+  const candidate = candidates[0];
+  const finishReason =
+    candidate && typeof candidate === 'object' && typeof candidate.finishReason === 'string'
+      ? candidate.finishReason.trim()
+      : '';
+  if (finishReason && finishReason !== 'STOP' && finishReason !== 'FINISH_REASON_UNSPECIFIED') {
+    if (finishReason === 'MAX_TOKENS') {
+      return 'output hit MAX_TOKENS (try increasing Max tokens — Gemini thinking models count thought tokens toward maxOutputTokens)';
+    }
+    return `stopped with finishReason=${finishReason}`;
+  }
+
+  return null;
 }

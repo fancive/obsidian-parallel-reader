@@ -80,6 +80,16 @@ const { assert, requireSourceModule, cleanup } = require('./direct-test-setup');
       for (const key of enKeys) {
         assert.ok(i18n.STRINGS[locale][key], `${locale} empty key: ${key}`);
       }
+      assert.match(
+        i18n.STRINGS[locale].settingStreamingDesc,
+        /Gemini/,
+        `${locale} settingStreamingDesc should mention Gemini`,
+      );
+      assert.doesNotMatch(
+        i18n.STRINGS[locale].settingStreamingDesc,
+        /real-time|实时|リアルタイム|실시간|en temps réel|in Echtzeit|en tiempo real/i,
+        `${locale} settingStreamingDesc should not claim real-time incremental streaming`,
+      );
     }
     for (const locale of ['ja', 'ko', 'fr', 'de', 'es']) {
       const overrideKeys = Object.keys(i18n.LOCALE_OVERRIDES[locale]).sort();

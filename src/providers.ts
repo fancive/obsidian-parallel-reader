@@ -9,12 +9,19 @@ import {
 } from './provider-bodies';
 import {
   cardsFromAnthropicToolUse,
+  googleGenerativeAiFailureReason,
   textFromAnthropicMessagesResponse,
   textFromGoogleGenerativeAiResponse,
   textFromOpenAiChatResponse,
   textFromOpenAiResponsesResponse,
 } from './provider-parsers';
-import { endpointUrl, type RequestUrlFunction, requestJsonBodyWithStructuredFallback } from './provider-request';
+import {
+  endpointUrl,
+  ProviderApiError,
+  type RequestUrlFunction,
+  requestJsonBodyWithStructuredFallback,
+  shouldRetryWithoutStructuredOutput,
+} from './provider-request';
 import { parseCardsJson } from './schema';
 import {
   API_FORMATS,
@@ -169,17 +176,62 @@ async function summarizeViaOpenAiResponses(
   return parseCardsJson(textFromOpenAiResponsesResponse(json).trim(), settings);
 }
 
+function splitUrlHash(rawUrl: string): [string, string] {
+  const hashIndex = rawUrl.indexOf('#');
+  return hashIndex >= 0 ? [rawUrl.slice(0, hashIndex), rawUrl.slice(hashIndex)] : [rawUrl, ''];
+}
+
+export function geminiEndpointUrl(baseUrl: string, rawModel: string, streaming: boolean): string {
+  const strippedModel = rawModel
+    .trim()
+    .replace(/^models\//i, '')
+    .trim();
+  const model = encodeURIComponent(strippedModel);
+  const [beforeHash, hash] = splitUrlHash(baseUrl.trim());
+  const qIndex = beforeHash.indexOf('?');
+  const rawPath = qIndex >= 0 ? beforeHash.slice(0, qIndex) : beforeHash;
+  const rawQuery = qIndex >= 0 ? beforeHash.slice(qIndex + 1) : '';
+  const basePath = rawPath.replace(/\/+$/, '');
+  const hasGenerate = /:generateContent$/i.test(basePath);
+  const hasStream = /:streamGenerateContent$/i.test(basePath);
+
+  let targetPath: string;
+  if (streaming) {
+    if (hasStream) {
+      targetPath = basePath;
+    } else if (hasGenerate) {
+      targetPath = basePath.replace(/:generateContent$/i, ':streamGenerateContent');
+    } else {
+      targetPath = `${basePath}/models/${model}:streamGenerateContent`;
+    }
+  } else if (hasGenerate) {
+    targetPath = basePath;
+  } else if (hasStream) {
+    targetPath = basePath.replace(/:streamGenerateContent$/i, ':generateContent');
+  } else {
+    targetPath = `${basePath}/models/${model}:generateContent`;
+  }
+
+  const params = new URLSearchParams(rawQuery);
+  if (streaming) {
+    const kept = [...params.entries()].filter(([k]) => k.toLowerCase() !== 'alt');
+    kept.push(['alt', 'sse']);
+    const qs = new URLSearchParams(kept).toString();
+    return `${targetPath}?${qs}${hash}`;
+  }
+
+  const kept = [...params.entries()].filter(([k, v]) => !(k.toLowerCase() === 'alt' && v.toLowerCase() === 'sse'));
+  const qs = new URLSearchParams(kept).toString();
+  return qs ? `${targetPath}?${qs}${hash}` : `${targetPath}${hash}`;
+}
+
 async function summarizeViaGoogleGenerativeAi(
   requestUrlImpl: RequestUrlFunction,
   system: string,
   user: string,
   settings: PluginSettings,
 ) {
-  const model = encodeURIComponent(modelForApi(settings));
-  let url = getApiBaseUrl(settings);
-  if (!/:generateContent(?:\?|$)/.test(url)) {
-    url = `${url.replace(/\/+$/, '')}/models/${model}:generateContent`;
-  }
+  const url = geminiEndpointUrl(getApiBaseUrl(settings), modelForApi(settings), false);
   const headers = buildApiHeaders(settings);
   const json = await requestJsonBodyWithStructuredFallback(
     requestUrlImpl,
@@ -190,7 +242,12 @@ async function summarizeViaGoogleGenerativeAi(
     buildGeminiBody(system, user, settings, { structured: false }),
     settings,
   );
-  return parseCardsJson(textFromGoogleGenerativeAiResponse(json), settings);
+  const text = textFromGoogleGenerativeAiResponse(json);
+  if (!text) {
+    const reason = googleGenerativeAiFailureReason(json);
+    if (reason) throw new Error(`Google Gemini returned no text: ${reason}`);
+  }
+  return parseCardsJson(text, settings);
 }
 
 // Accept Obsidian's requestUrl as a typed callback so tests can inject the transport.
@@ -253,6 +310,88 @@ async function streamSummarizeViaAnthropicMessages(
   return parseCardsJson(text.trim(), settings);
 }
 
+function isGeminiStreamingEndpointUnsupported(error: unknown): boolean {
+  if (!(error instanceof ProviderApiError)) return false;
+  if (error.status === 405 || error.status === 501) return true;
+  if (error.status === 404) {
+    const text = error.body || error.message;
+    return !/models\/[^\s]*\s+is\s+not\s+found|model\b[^.\n]*not\s+found/i.test(text);
+  }
+  return false;
+}
+
+async function streamSummarizeViaGoogleGenerativeAi(
+  requestUrlImpl: RequestUrlFunction,
+  system: string,
+  user: string,
+  settings: PluginSettings,
+  onProgress?: (progress: StreamProgress) => void,
+  signal?: AbortSignal,
+) {
+  const url = geminiEndpointUrl(getApiBaseUrl(settings), modelForApi(settings), true);
+  const headers = buildApiHeaders(settings);
+  const baseExtractor = requiredDeltaExtractor('google-generative-ai');
+  const streamState: { lastFailureReason: string | null } = { lastFailureReason: null };
+  const extractor = (json: Record<string, unknown>) => {
+    const reason = googleGenerativeAiFailureReason(json);
+    if (reason) streamState.lastFailureReason = reason;
+    return baseExtractor(json);
+  };
+
+  let text: string;
+  try {
+    text = await streamingRequestUrl(
+      requestUrlImpl,
+      url,
+      headers,
+      buildGeminiBody(system, user, settings),
+      extractor,
+      onProgress,
+      signal,
+      settings,
+    );
+  } catch (e: unknown) {
+    if (signal?.aborted) throw e;
+    if (isGeminiStreamingEndpointUnsupported(e)) {
+      console.warn(
+        '[parallel-reader] Google Gemini streaming endpoint unsupported; falling back to non-streaming generateContent',
+        e,
+      );
+      return summarizeViaGoogleGenerativeAi(requestUrlImpl, system, user, settings);
+    }
+    if (
+      !(
+        e instanceof ProviderApiError &&
+        (e.status === 400 || e.status === 422) &&
+        shouldRetryWithoutStructuredOutput(e)
+      )
+    ) {
+      throw e;
+    }
+    console.warn(
+      '[parallel-reader] Google Gemini structured streaming rejected; retrying without structured output',
+      e,
+    );
+    streamState.lastFailureReason = null;
+    text = await streamingRequestUrl(
+      requestUrlImpl,
+      url,
+      headers,
+      buildGeminiBody(system, user, settings, { structured: false }),
+      extractor,
+      onProgress,
+      signal,
+      settings,
+    );
+  }
+
+  const trimmed = text.trim();
+  if (!trimmed && streamState.lastFailureReason) {
+    throw new Error(`Google Gemini returned no text: ${streamState.lastFailureReason}`);
+  }
+  return parseCardsJson(trimmed, settings);
+}
+
 export async function summarizeViaApiStreaming(
   requestUrlImpl: RequestUrlFunction,
   system: string,
@@ -267,6 +406,8 @@ export async function summarizeViaApiStreaming(
       return streamSummarizeViaOpenAiChat(requestUrlImpl, system, user, settings, onProgress, signal);
     case 'anthropic-messages':
       return streamSummarizeViaAnthropicMessages(requestUrlImpl, system, user, settings, onProgress, signal);
+    case 'google-generative-ai':
+      return streamSummarizeViaGoogleGenerativeAi(requestUrlImpl, system, user, settings, onProgress, signal);
     default:
       throw new Error(`Streaming not supported for format: ${format}`);
   }

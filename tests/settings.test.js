@@ -129,4 +129,50 @@ assert.strictEqual(
   assert.strictEqual(previous.apiKey, 'sk-ant-secret', 'applyApiProviderPreset does not mutate input');
 }
 
+// shouldOpenAdvancedConnection respects preset authType and preset maxTokens
+{
+  const defaultGoogle = t.applyApiProviderPreset({ ...baseSettings, apiHeaders: '', streaming: true }, 'google');
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection(defaultGoogle),
+    false,
+    'Google preset defaults (x-goog-api-key + 8192 maxTokens) keep Advanced connection collapsed',
+  );
+  const defaultOpenAi = t.applyApiProviderPreset({ ...baseSettings, apiHeaders: '', streaming: true }, 'openai');
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection(defaultOpenAi),
+    false,
+    'OpenAI preset defaults (bearer + 4096 maxTokens) keep Advanced connection collapsed',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultGoogle, apiAuthType: 'auto' }),
+    false,
+    'auto authType keeps Advanced connection collapsed',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultGoogle, apiAuthType: 'bearer' }),
+    true,
+    'non-preset authType opens Advanced connection',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultGoogle, apiMaxTokens: 4096 }),
+    true,
+    'apiMaxTokens diverging from preset maxTokens opens Advanced connection',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultOpenAi, apiMaxTokens: 8192 }),
+    true,
+    'apiMaxTokens diverging from default maxTokens opens Advanced connection',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultGoogle, streaming: false }),
+    true,
+    'disabled streaming opens Advanced connection',
+  );
+  assert.strictEqual(
+    t.shouldOpenAdvancedConnection({ ...defaultGoogle, apiProvider: 'custom-openai' }),
+    true,
+    'custom provider opens Advanced connection',
+  );
+}
+
 console.log('settings tests passed');

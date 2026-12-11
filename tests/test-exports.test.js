@@ -40,6 +40,9 @@ const expectedExports = [
   'normalizeCliTimeoutMs',
   'normalizeCardCount',
   'applyApiProviderPreset',
+  'geminiEndpointUrl',
+  'summarizeViaApiStreaming',
+  'shouldOpenAdvancedConnection',
 ];
 
 for (const name of expectedExports) {

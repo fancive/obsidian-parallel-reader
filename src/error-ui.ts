@@ -210,6 +210,10 @@ export function showGenerationError(
   if (kind === 'auth') {
     showActionableNotice(tr('errorNoticeAuth'), [
       { label: tr('errorActionOpenSettings'), primary: true, onClick: ctx.openSettings },
+      {
+        label: tr('errorActionCopyDetails'),
+        onClick: () => void copyToClipboard(message, tr('errorModalCopySuccess'), tr),
+      },
     ]);
     return;
   }

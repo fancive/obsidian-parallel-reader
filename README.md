@@ -33,7 +33,7 @@ Inspired by [this reading workflow demo](https://www.bilibili.com/video/BV1FxoGB
 
 - **Adaptive segmentation** — the LLM decides natural topic boundaries. Short sections merge, long ones split. No dependency on markdown headings.
 - **Scroll-sync** — scrolling the editor auto-highlights the matching card on the right.
-- **Streaming** — real-time SSE streaming for OpenAI Chat and Anthropic APIs, so you see progress as it generates.
+- **Streaming** — SSE streaming support for OpenAI Chat, Anthropic, and Google Gemini APIs with configurable timeout and cancellation.
 - **20+ providers** — Anthropic, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Moonshot, Ollama, LM Studio, and more. Plus Claude Code CLI and Codex CLI backends.
 - **Persistent cache** — summaries are cached by content SHA-1 + settings fingerprint. Reopen a note and cards appear instantly. Edits or config changes show a stale banner.
 - **Rich rendering** — cards render through Obsidian's `MarkdownRenderer`, so tables, bold, code, and wikilinks all work natively.

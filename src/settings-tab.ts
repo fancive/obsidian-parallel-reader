@@ -21,15 +21,16 @@ import type { PluginHost, PluginSettings } from './types';
 
 /** Detect whether the user has departed from preset defaults. If so we keep the
  * Advanced connection section open so they can find what they configured. */
-function shouldOpenAdvancedConnection(settings: PluginSettings): boolean {
+export function shouldOpenAdvancedConnection(settings: PluginSettings): boolean {
   if ((settings.apiProvider || '').startsWith('custom-')) return true;
   if ((settings.apiHeaders || '').trim()) return true;
   const preset = getApiPreset(settings);
   const baseUrl = (settings.apiBaseUrl || '').trim();
   if (baseUrl && preset.baseUrl && baseUrl.replace(/\/+$/, '') !== preset.baseUrl.replace(/\/+$/, '')) return true;
-  if (settings.apiAuthType && settings.apiAuthType !== 'auto') return true;
+  if (settings.apiAuthType && settings.apiAuthType !== 'auto' && settings.apiAuthType !== preset.authType) return true;
   if (settings.streaming === false) return true;
-  if (settings.apiMaxTokens && settings.apiMaxTokens !== DEFAULT_SETTINGS.apiMaxTokens) return true;
+  const defaultMaxTokens = preset.maxTokens ?? DEFAULT_SETTINGS.apiMaxTokens;
+  if (settings.apiMaxTokens && settings.apiMaxTokens !== defaultMaxTokens) return true;
   if (settings.apiFormat && preset.format && settings.apiFormat !== preset.format) return true;
   return false;
 }
@@ -203,18 +204,30 @@ export class ParallelReaderSettingTab extends PluginSettingTab {
   }
 
   private renderModelRow(containerEl: HTMLElement, isCliBacked: boolean) {
-    new Setting(containerEl)
+    const preset = getApiPreset(this.plugin.settings);
+    const suggestions = !isCliBacked && preset.models?.length ? preset.models : null;
+    const datalistId = 'parallel-reader-model-suggestions';
+
+    const setting = new Setting(containerEl)
       .setName(this.tr('settingModelName'))
       .setDesc(isCliBacked ? this.tr('settingModelDescCli') : this.tr('settingModelDescApi'))
-      .addText((t) =>
-        t
-          .setPlaceholder(isCliBacked ? DEFAULT_SETTINGS.model : getApiPreset(this.plugin.settings).model || 'Model-id')
+      .addText((t) => {
+        if (suggestions) t.inputEl.setAttr('list', datalistId);
+        return t
+          .setPlaceholder(isCliBacked ? DEFAULT_SETTINGS.model : preset.model || 'Model-id')
           .setValue(this.plugin.settings.model)
           .onChange((v) => {
             this.plugin.settings.model = v.trim() || (isCliBacked ? DEFAULT_SETTINGS.model : '');
             this.plugin.saveSettingsDebounced();
-          }),
-      );
+          });
+      });
+
+    if (suggestions) {
+      const datalist = setting.controlEl.createEl('datalist', { attr: { id: datalistId } });
+      for (const modelId of suggestions) {
+        datalist.createEl('option', { attr: { value: modelId } });
+      }
+    }
   }
 
   private renderTestButton(containerEl: HTMLElement, isCliBacked: boolean) {

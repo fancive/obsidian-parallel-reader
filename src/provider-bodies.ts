@@ -40,7 +40,7 @@ interface OpenAiResponsesBody {
 }
 
 interface GeminiGenerationConfig {
-  temperature: number;
+  temperature?: number;
   maxOutputTokens: number;
   responseMimeType?: string;
   responseJsonSchema?: unknown;
@@ -128,7 +128,6 @@ export function buildGeminiBody(
 ): GeminiBody {
   const structured = !options || options.structured !== false;
   const generationConfig: GeminiGenerationConfig = {
-    temperature: 0,
     maxOutputTokens: Number(settings.apiMaxTokens) || 4096,
   };
   if (structured) {

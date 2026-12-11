@@ -90,9 +90,26 @@ function testPreExistingBranchesUnaffectedByHoisting() {
   assert.strictEqual(retried, true, 'network: clicking Retry still invokes ctx.onRetry');
 
   // auth and config never offered retry and are out of scope for this task (S4); they must
-  // still have none, even though onRetry is supplied.
+  // still have none, even though onRetry is supplied. auth also offers Copy details alongside
+  // Open settings so users can inspect/share the underlying provider error.
   const authNotice = showOnce('auth', new Error('401'), '401', { onRetry: () => {} });
   assert.strictEqual(retryButton(authNotice), undefined, 'auth: still has no Retry action');
+  const authButtons = findButtons(authNotice);
+  assert.deepStrictEqual(
+    authButtons.map((b) => b.textContent),
+    ['Open Settings', 'Copy details'],
+    'auth: offers primary Open Settings and secondary Copy details',
+  );
+  assert.strictEqual(
+    authButtons[0].hasClass('parallel-reader-error-notice-button mod-cta'),
+    true,
+    'auth: Open settings is primary CTA',
+  );
+  assert.strictEqual(
+    authButtons[1].hasClass('parallel-reader-error-notice-button'),
+    true,
+    'auth: Copy details is secondary',
+  );
 
   const configNotice = showOnce('config', new Error('config missing'), 'config missing', { onRetry: () => {} });
   assert.strictEqual(retryButton(configNotice), undefined, 'config: still has no Retry action');

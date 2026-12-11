@@ -162,13 +162,10 @@ export function getApiKey(settings: PluginSettings): string {
   return '';
 }
 
-export function modelForApi(settings: PluginSettings): string {
-  const raw = (settings.model || '').trim();
-  if (!raw) {
-    throw new Error(translate(settings, 'errorModelMissing'));
-  }
-  const preset = getApiPreset(settings);
-  const prefixes = [settings.apiProvider, preset.modelPrefix].map((p) => (p || '').trim()).filter(Boolean);
+function stripModelPrefix(rawModel: string, providerId: string, preset: ApiProviderPreset): string {
+  const raw = (rawModel || '').trim();
+  if (!raw) return '';
+  const prefixes = [providerId, preset.modelPrefix].map((p) => (p || '').trim()).filter(Boolean);
   const lowerRaw = raw.toLowerCase();
   for (const provider of prefixes) {
     const normalized = provider.toLowerCase();
@@ -179,14 +176,40 @@ export function modelForApi(settings: PluginSettings): string {
   return raw;
 }
 
+function isModelInList(model: string, list: string[] | undefined): boolean {
+  if (!model || !Array.isArray(list) || list.length === 0) return false;
+  const lower = model.toLowerCase();
+  return list.some((entry) => entry.toLowerCase() === lower);
+}
+
+export function modelForApi(settings: PluginSettings): string {
+  const raw = (settings.model || '').trim();
+  if (!raw) {
+    throw new Error(translate(settings, 'errorModelMissing'));
+  }
+  return stripModelPrefix(raw, settings.apiProvider, getApiPreset(settings));
+}
+
 export function applyApiProviderPreset(settings: Readonly<PluginSettings>, providerId: string): PluginSettings {
   const previousPreset = getApiPreset(settings);
   const preset = API_PROVIDER_PRESETS[providerId] || API_PROVIDER_PRESETS.anthropic;
   const previousModel = (settings.model || '').trim();
+  const normalizedPreviousModel = stripModelPrefix(previousModel, settings.apiProvider, previousPreset);
   const shouldSwapModel =
-    !previousModel ||
+    !normalizedPreviousModel ||
     previousModel === DEFAULT_SETTINGS.model ||
-    (!!previousPreset.model && previousModel === previousPreset.model);
+    normalizedPreviousModel === DEFAULT_SETTINGS.model ||
+    (!!previousPreset.model && normalizedPreviousModel.toLowerCase() === previousPreset.model.toLowerCase()) ||
+    isModelInList(normalizedPreviousModel, previousPreset.models) ||
+    isModelInList(normalizedPreviousModel, previousPreset.retiredModels);
+
+  const previousMaxTokens = Number(settings.apiMaxTokens);
+  const previousPresetMaxTokens = previousPreset.maxTokens ?? DEFAULT_SETTINGS.apiMaxTokens;
+  const shouldSwapMaxTokens =
+    !Number.isFinite(previousMaxTokens) ||
+    previousMaxTokens <= 0 ||
+    previousMaxTokens === DEFAULT_SETTINGS.apiMaxTokens ||
+    previousMaxTokens === previousPresetMaxTokens;
 
   return {
     ...settings,
@@ -198,6 +221,7 @@ export function applyApiProviderPreset(settings: Readonly<PluginSettings>, provi
     apiKey: '',
     apiHeaders: '',
     ...(shouldSwapModel ? { model: preset.model || '' } : {}),
+    ...(shouldSwapMaxTokens ? { apiMaxTokens: preset.maxTokens ?? DEFAULT_SETTINGS.apiMaxTokens } : {}),
   };
 }
 
@@ -219,6 +243,13 @@ export function normalizeSettings(settings: Readonly<PluginSettings>): PluginSet
   }
   const n = Number(out.apiMaxTokens);
   if (!Number.isFinite(n) || n <= 0) out.apiMaxTokens = DEFAULT_SETTINGS.apiMaxTokens;
+  const normalizedModel = stripModelPrefix(out.model || '', out.apiProvider, preset);
+  if (preset.model && isModelInList(normalizedModel, preset.retiredModels)) {
+    out.model = preset.model;
+    if (preset.maxTokens && Number(out.apiMaxTokens) === DEFAULT_SETTINGS.apiMaxTokens) {
+      out.apiMaxTokens = preset.maxTokens;
+    }
+  }
   const maxDocChars = Number(out.maxDocChars);
   if (!Number.isFinite(maxDocChars) || maxDocChars < 1000) out.maxDocChars = DEFAULT_SETTINGS.maxDocChars;
   out.maxCacheEntries = normalizeMaxCacheEntries(out.maxCacheEntries);
