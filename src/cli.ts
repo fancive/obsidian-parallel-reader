@@ -152,7 +152,7 @@ export function runCli(
     let lastActivityAt = startedAt;
     const clearTimers = () => {
       if (timer) {
-        activeWindow.clearTimeout(timer);
+        window.clearTimeout(timer);
         timer = null;
       }
     };
@@ -262,7 +262,7 @@ export function runCli(
       return suffix;
     };
 
-    timer = activeWindow.setTimeout(() => {
+    timer = window.setTimeout(() => {
       try {
         child.kill('SIGKILL');
       } catch (e: unknown) {

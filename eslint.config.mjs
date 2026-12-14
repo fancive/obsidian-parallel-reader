@@ -18,6 +18,10 @@ export default defineConfig([
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-return": "off",
+      // ParallelReaderSettingTab targets minAppVersion 1.8.7 and uses dynamic
+      // conditional controls; adopting Obsidian 1.13+'s declarative
+      // getSettingDefinitions() API is deferred.
+      "obsidianmd/settings-tab/prefer-setting-definitions": "off",
     },
   },
   {

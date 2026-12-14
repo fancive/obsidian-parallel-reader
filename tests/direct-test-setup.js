@@ -2,7 +2,7 @@ const assert = require('assert');
 const path = require('path');
 
 // Installs the resolve hooks (bare `obsidian` -> tests/obsidian-mock.mjs, and `.ts`
-// on extensionless relative specifiers) and polyfills `activeWindow`. Must come
+// on extensionless relative specifiers) and polyfills `window`/`activeWindow`. Must come
 // before any `.ts` module is loaded.
 require('./ts-loader');
 

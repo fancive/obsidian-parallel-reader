@@ -12,10 +12,12 @@ const crypto = require('crypto');
 const hashContent = (text) => crypto.createHash('sha1').update(text, 'utf8').digest('hex');
 
 // The real ParallelReaderView.renderCard click handler reads `window.getSelection()`
-// (to skip clicks that are actually text-selection drags). Node has no `window`;
-// Obsidian's Electron renderer does. Polyfill just enough to exercise the handler.
+// (to skip clicks that are actually text-selection drags). Node has no DOM selection
+// API even when `ts-loader.js` polyfills `globalThis.window = globalThis`.
 if (typeof globalThis.window === 'undefined') {
   globalThis.window = { getSelection: () => ({ toString: () => '' }) };
+} else if (typeof globalThis.window.getSelection !== 'function') {
+  globalThis.window.getSelection = () => ({ toString: () => '' });
 }
 
 /**

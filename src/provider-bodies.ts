@@ -66,7 +66,7 @@ export function buildAnthropicMessagesBody(
   settings: PluginSettings,
   options?: { structured?: boolean },
 ): AnthropicMessagesBody {
-  const structured = !options || options.structured !== false;
+  const structured = options?.structured !== false;
   const body: AnthropicMessagesBody = {
     model: modelForApi(settings),
     max_tokens: Number(settings.apiMaxTokens) || 4096,
@@ -86,7 +86,7 @@ export function buildOpenAiChatBody(
   settings: PluginSettings,
   options?: { structured?: boolean },
 ): OpenAiChatBody {
-  const structured = !options || options.structured !== false;
+  const structured = options?.structured !== false;
   const body: OpenAiChatBody = {
     model: modelForApi(settings),
     messages: [
@@ -107,7 +107,7 @@ export function buildOpenAiResponsesBody(
   settings: PluginSettings,
   options?: { structured?: boolean },
 ): OpenAiResponsesBody {
-  const structured = !options || options.structured !== false;
+  const structured = options?.structured !== false;
   const body: OpenAiResponsesBody = {
     model: modelForApi(settings),
     instructions: system,
@@ -126,7 +126,7 @@ export function buildGeminiBody(
   settings: PluginSettings,
   options?: { structured?: boolean },
 ): GeminiBody {
-  const structured = !options || options.structured !== false;
+  const structured = options?.structured !== false;
   const generationConfig: GeminiGenerationConfig = {
     maxOutputTokens: Number(settings.apiMaxTokens) || 4096,
   };

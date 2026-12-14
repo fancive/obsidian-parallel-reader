@@ -56,7 +56,7 @@ import { ParallelReaderView, VIEW_TYPE_PARALLEL } from './src/view';
 /* ---------- Plugin ---------- */
 
 class ParallelReaderPlugin extends Plugin {
-  settings!: PluginSettings;
+  declare settings: PluginSettings;
   cacheManager!: CacheManager;
   jobs!: GenerationJobManager;
   activeBatch: BatchRunState | null = null;
@@ -242,7 +242,7 @@ class ParallelReaderPlugin extends Plugin {
 
   async saveSettings() {
     if (this._settingsSaveTimer) {
-      activeWindow.clearTimeout(this._settingsSaveTimer);
+      window.clearTimeout(this._settingsSaveTimer);
       this._settingsSaveTimer = null;
     }
     // Queue behind any write already running or queued, so writes reach disk in the
@@ -258,8 +258,8 @@ class ParallelReaderPlugin extends Plugin {
   }
 
   saveSettingsDebounced(delayMs = 400) {
-    if (this._settingsSaveTimer) activeWindow.clearTimeout(this._settingsSaveTimer);
-    this._settingsSaveTimer = activeWindow.setTimeout(() => {
+    if (this._settingsSaveTimer) window.clearTimeout(this._settingsSaveTimer);
+    this._settingsSaveTimer = window.setTimeout(() => {
       this._settingsSaveTimer = null;
       this.saveSettings().catch((e: unknown) => console.error('[parallel-reader] failed to save settings', e));
     }, delayMs);
@@ -267,7 +267,7 @@ class ParallelReaderPlugin extends Plugin {
 
   async flushSettingsSave() {
     if (this._settingsSaveTimer) {
-      activeWindow.clearTimeout(this._settingsSaveTimer);
+      window.clearTimeout(this._settingsSaveTimer);
       this._settingsSaveTimer = null;
       // saveSettings() enqueues behind everything already pending and awaits its own
       // link, so awaiting it also awaits every write queued before it.

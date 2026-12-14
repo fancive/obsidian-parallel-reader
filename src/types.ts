@@ -90,14 +90,7 @@ export interface ApiFormat {
 /* ---------- Generation job types ---------- */
 
 export type GenerationPhase =
-  | 'queued'
-  | 'running'
-  | 'reading'
-  | 'cache-check'
-  | 'generating'
-  | 'saving'
-  | 'done'
-  | 'cancelled';
+  'queued' | 'running' | 'reading' | 'cache-check' | 'generating' | 'saving' | 'done' | 'cancelled';
 
 export type ErrorKind = 'auth' | 'timeout' | 'rate-limit' | 'network' | 'schema' | 'config' | 'cancelled' | 'unknown';
 

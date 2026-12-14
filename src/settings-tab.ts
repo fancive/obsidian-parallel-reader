@@ -1,6 +1,6 @@
 'use strict';
 
-import { type App, Notice, type Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { type App, Notice, type Plugin, PluginSettingTab, requireApiVersion, Setting } from 'obsidian';
 import { testBackend } from './backend-test';
 import {
   API_AUTH_TYPES,
@@ -538,17 +538,20 @@ export class ParallelReaderSettingTab extends PluginSettingTab {
     new Setting(details)
       .setName(this.tr('cachedNotesName', { count: cacheCount }))
       .setDesc(this.tr('cachedNotesDesc'))
-      .addButton((b) =>
-        b
-          .setButtonText(this.tr('clearAllCacheButton'))
-          .setWarning()
-          .onClick(async () => {
-            const n = Object.keys(this.plugin.cache).length;
-            await this.plugin.cacheClear();
-            new Notice(this.tr('cacheClearedAll', { count: n }));
-            this.display();
-          }),
-      );
+      .addButton((b) => {
+        b.setButtonText(this.tr('clearAllCacheButton'));
+        if (requireApiVersion('1.13.0')) {
+          b.setDestructive();
+        } else {
+          b.buttonEl.addClass('mod-warning');
+        }
+        return b.onClick(async () => {
+          const n = Object.keys(this.plugin.cache).length;
+          await this.plugin.cacheClear();
+          new Notice(this.tr('cacheClearedAll', { count: n }));
+          this.display();
+        });
+      });
   }
 
   /* ---------- helpers ---------- */

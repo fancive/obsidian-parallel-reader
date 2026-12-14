@@ -39,7 +39,10 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const OBSIDIAN_MOCK_URL = pathToFileURL(path.join(__dirname, 'obsidian-mock.mjs')).href;
 
-// Polyfill Obsidian's `activeWindow` global for the Node test runtime.
+// Polyfill browser `window` and Obsidian's `activeWindow` globals for the Node test runtime.
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = globalThis;
+}
 if (typeof globalThis.activeWindow === 'undefined') {
   globalThis.activeWindow = globalThis;
 }

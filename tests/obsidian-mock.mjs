@@ -197,6 +197,8 @@ export const MarkdownRenderer = { render: async () => {} };
 
 export const requestUrl = (params) => requestUrlMock(params);
 
+export const requireApiVersion = () => false;
+
 export const setIcon = () => {};
 
 export const setTooltip = (el, tooltip, options) => {

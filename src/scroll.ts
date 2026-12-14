@@ -33,16 +33,16 @@ function wrapId(raw: number | ReturnType<typeof setTimeout>): ScheduleId {
 }
 
 function defaultSchedule(callback: FrameRequestCallback): ScheduleId {
-  if (typeof requestAnimationFrame === 'function') return wrapId(requestAnimationFrame(callback));
-  return wrapId(activeWindow.setTimeout(() => callback(Date.now()), FALLBACK_FRAME_MS));
+  if (typeof window.requestAnimationFrame === 'function') return wrapId(window.requestAnimationFrame(callback));
+  return wrapId(window.setTimeout(() => callback(Date.now()), FALLBACK_FRAME_MS));
 }
 
 function defaultCancel(id: ScheduleId) {
-  if (typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(id.raw as number);
+  if (typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(id.raw as number);
     return;
   }
-  activeWindow.clearTimeout(id.raw as number);
+  window.clearTimeout(id.raw as number);
 }
 
 export function createRafThrottledHandler(

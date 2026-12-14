@@ -304,7 +304,7 @@ function createFakeAdapter() {
     // grepped main.ts for `this.saveCache` and `cacheManager.cache[`, neither of which
     // main.ts contains — it delegates entirely to CacheManager). The real invariant those
     // guards were pretending to enforce — touching the cache debounces its write instead of
-    // writing synchronously — is asserted behaviorally here, using a fake `activeWindow`
+    // writing synchronously — is asserted behaviorally here, using a fake `window`
     // clock instead of real timers so the test doesn't depend on wall-clock time and can
     // fire the debounce deterministically.
     {
@@ -325,14 +325,14 @@ function createFakeAdapter() {
         },
       };
 
-      // CacheManager reads the debounce delay/timer off the ambient `activeWindow` global
+      // CacheManager reads the debounce delay/timer off the ambient `window` global
       // (polyfilled to real Node timers by direct-test-setup.js). Swap in a fake clock for
       // the duration of this block so we control exactly when the debounce "fires" instead
       // of waiting out a real 5000ms delay.
-      const originalActiveWindow = globalThis.activeWindow;
+      const originalWindow = globalThis.window;
       let nextTimerId = 1;
       const pendingTimers = new Map();
-      globalThis.activeWindow = {
+      globalThis.window = {
         setTimeout: (fn) => {
           const id = nextTimerId++;
           pendingTimers.set(id, fn);
@@ -377,7 +377,7 @@ function createFakeAdapter() {
           'the single write reflects the touched entry',
         );
       } finally {
-        globalThis.activeWindow = originalActiveWindow;
+        globalThis.window = originalWindow;
       }
     }
 

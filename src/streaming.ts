@@ -216,7 +216,7 @@ export async function streamingRequestUrl(
   let timeoutId: number | null = null;
   const timeoutPromise = (async () => {
     await new Promise<void>((resolve) => {
-      timeoutId = activeWindow.setTimeout(() => {
+      timeoutId = window.setTimeout(() => {
         settled = true;
         resolve();
       }, timeoutMs);
@@ -246,7 +246,7 @@ export async function streamingRequestUrl(
     );
   } finally {
     settled = true;
-    if (timeoutId !== null) activeWindow.clearTimeout(timeoutId);
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
     if (signal && abortListener) signal.removeEventListener('abort', abortListener);
   }
 }

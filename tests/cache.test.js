@@ -183,10 +183,10 @@ async function testFlushAwaitsTheWriteAlreadyInFlight() {
     },
   };
 
-  const originalActiveWindow = globalThis.activeWindow;
+  const originalWindow = globalThis.window;
   const pendingTimers = new Map();
   let nextTimerId = 1;
-  globalThis.activeWindow = {
+  globalThis.window = {
     setTimeout: (fn) => {
       const id = nextTimerId++;
       pendingTimers.set(id, fn);
@@ -222,7 +222,7 @@ async function testFlushAwaitsTheWriteAlreadyInFlight() {
     assert.strictEqual(flushResolved, true, 'flush resolves once the in-flight write lands');
     assert.strictEqual(writes.length, 1, 'one scheduled save produces exactly one write, even with a flush on top');
   } finally {
-    globalThis.activeWindow = originalActiveWindow;
+    globalThis.window = originalWindow;
   }
 }
 

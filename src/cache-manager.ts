@@ -157,7 +157,7 @@ export class CacheManager {
 
   private clearTimer(): void {
     if (this._timer) {
-      activeWindow.clearTimeout(this._timer);
+      window.clearTimeout(this._timer);
       this._timer = null;
     }
   }
@@ -218,7 +218,7 @@ export class CacheManager {
   scheduleSave(delayMs = 5000): void {
     this._dirty = true;
     if (this._timer) return;
-    this._timer = activeWindow.setTimeout(() => {
+    this._timer = window.setTimeout(() => {
       this._timer = null;
       if (!this._dirty) return;
       this.save().catch((e: unknown) => console.error('[parallel-reader] failed to save cache', e));
